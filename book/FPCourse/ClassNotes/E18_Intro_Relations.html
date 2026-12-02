@@ -51,7 +51,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-65f65e90.js";
+            window.path_to_searchindex_js = "../../searchindex-af48db52.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-a6406fcc.js"></script>
@@ -193,7 +193,8 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <p>Imagine a world with four people in it.
+                        <h1 id="properties-of-binary-relations-an-example"><a class="header" href="#properties-of-binary-relations-an-example">Properties of Binary Relations: An Example</a></h1>
+<p>Imagine a world with four people in it.
 Represent it as a data type with four
 values in Lean, each Person named by a
 constructor with no arguments.</p>
@@ -293,6 +294,46 @@ example : ¬ singleValued HasId := by
   obtain oneIsFour := ifTwoOutputsThenEqual J1 J4   -- let
   nomatch oneIsFour                                 -- 1 = 4 ?!?!#
 </code></pre>
+<p>Now let’s correct out relation and give Joe just id 1.
+Then w can prove this corrected relation is single-valued.
+Thus it is <em>mathematicaly</em> said to be a function, however
+it still can’t be represent as a “function” (defined by fun)
+in Lean because it doesn’t have the property of being total.
+That is, it doesn’t have an output defined for every input.</p>
+<pre><code class="language-lean">inductive GoodHasId : Person → IdNum → Prop where
+| GJ1 : GoodHasId Joe 1
+| GM2 : GoodHasId Mary 2
+| GT3 : GoodHasId Tom 3
+open GoodHasId
+
+#reduce (types:=true) singleValued GoodHasId
+-- ∀ (a : Person) (b c : IdNum), GoodHasId a b → GoodHasId a c → b = cLean 4
+
+example : singleValued GoodHasId := by
+    unfold singleValued
+    -- split across several intros to see
+    intro p i1 i2
+    intro h1 h2
+    -- there's only one possible case for i1!
+    cases h1
+    -- same for i2
+    cases h2
+    -- and the ids are indeed equal
+    rfl
+    -- you finish it by replacing the admits
+    admit               -- just assume it's proved
+    admit               -- just assume it's proved
+</code></pre>
+<p>A little challenge. A single-valued relation, r,
+i.e., a function, is (has the property of being)
+<em>total</em> if for every possible input r defines a
+corresponding output.</p>
+<ol>
+<li>Formalize the idea as the predicate isTotal</li>
+<li>Prove that GoodHasId is not total</li>
+<li>Make the previous relation total</li>
+<li>Prove that it’s total</li>
+</ol>
 <div class="issue-box">📝 <a href="https://github.com/kevinsullivan/Lean4CS1/issues/new">Report an issue</a> with this section</div>
 
 

@@ -1,3 +1,5 @@
+# Properties of Binary Relations: An Example
+
 Imagine a world with four people in it.
 Represent it as a data type with four
 values in Lean, each Person named by a
@@ -111,6 +113,47 @@ example : ¬ singleValued HasId := by
   nomatch oneIsFour                                 -- 1 = 4 ?!?!#
 ```
 
+Now let's correct out relation and give Joe just id 1.
+Then w can prove this corrected relation is single-valued.
+Thus it is *mathematicaly* said to be a function, however
+it still can't be represent as a "function" (defined by fun)
+in Lean because it doesn't have the property of being total.
+That is, it doesn't have an output defined for every input.
+```lean
+inductive GoodHasId : Person → IdNum → Prop where
+| GJ1 : GoodHasId Joe 1
+| GM2 : GoodHasId Mary 2
+| GT3 : GoodHasId Tom 3
+open GoodHasId
+
+#reduce (types:=true) singleValued GoodHasId
+-- ∀ (a : Person) (b c : IdNum), GoodHasId a b → GoodHasId a c → b = cLean 4
+
+example : singleValued GoodHasId := by
+    unfold singleValued
+    -- split across several intros to see
+    intro p i1 i2
+    intro h1 h2
+    -- there's only one possible case for i1!
+    cases h1
+    -- same for i2
+    cases h2
+    -- and the ids are indeed equal
+    rfl
+    -- you finish it by replacing the admits
+    admit               -- just assume it's proved
+    admit               -- just assume it's proved
+```
+
+A little challenge. A single-valued relation, r,
+i.e., a function, is (has the property of being)
+*total* if for every possible input r defines a
+corresponding output.
+
+1. Formalize the idea as the predicate isTotal
+2. Prove that GoodHasId is not total
+3. Make the previous relation total
+4. Prove that it's total
 
 <div class="issue-box">📝 <a href="https://github.com/kevinsullivan/Lean4CS1/issues/new">Report an issue</a> with this section</div>
 
