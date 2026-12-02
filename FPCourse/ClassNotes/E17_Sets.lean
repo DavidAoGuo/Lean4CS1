@@ -51,20 +51,20 @@ def P : Nat → Prop := fun x => x = 1 ∨ x = 2
 
 example : P 2 := Or.inr rfl
 
-example : ¬ P 0 := fun h => h.elim nofun nofun
+example : ¬ P 0 := fun h => nomatch h
 
 /-! @@@
 ### The reduction, worked by hand
 
-Here is that reduction in miniature, with no library notation in the way.
-Define a set directly as its membership predicate — no `{...}` literal, no Mathlib lemma:
+Here is that reduction in miniature. Define a set directly as its
+membership predicate — no `{...}` literal, no Mathlib lemma:
 @@@ -/
 
 def Small : Set Nat := fun x => x = 3 ∨ x = 5
 
 /-! @@@
-By that `def`, `x ∈ Small` *is* `x = 3 ∨ x = 5` — definitionally, with no
-unfolding lemma needed. So the set-membership claim `3 ∈ Small` has exactly
+By that `def`, `x ∈ Small` *is* `Small x` *is* `x = 3 ∨ x = 5` — definitionally,
+with no unfolding lemma needed. So the set-membership claim `3 ∈ Small` has exactly
 the proof of the proposition `3 = 3 ∨ 3 = 5`: pick the left disjunct, and
 `rfl` settles the equation.
 @@@ -/
@@ -89,15 +89,36 @@ predicate. That is the reduction the rest of this chapter relies on.
 The brace notation `{1, 2, 3}` is built from two more primitive set operations,
 `insert` and the singleton `{·}` — `{1, 2, 3} = insert 1 (insert 2 {3})`. Both are
 still just membership predicates:
+
+Recall `Iff.intro : (a → b) → (b → a) → (a ↔ b)` builds an `↔` from two
+implications, one each way, and `.mp`/`.mpr` take one back apart. `Iff.rfl
+: a ↔ a` is the reflexive case — both directions are just the identity
+function, `Iff.intro (fun h => h) (fun h => h)` — so it proves *any*
+proposition equivalent to itself, the `↔` counterpart of plain `rfl` for `=`.
+
+The first proof below is `Iff.rfl`, usable here only because `x ∈ insert a s`
+and `x = a ∨ x ∈ s` are the same proposition already — `insert a s`'s
+membership predicate is *defined* to be `fun x => x = a ∨ s x`, so there's
+nothing to prove, just unfold.
 @@@ -/
 
 -- insert a s : Set α  (= fun x => x = a ∨ s x) -- adds a to s
 theorem mem_insert_iff (x a : α) (s : Set α) :
     x ∈ insert a s ↔ x = a ∨ x ∈ s :=
+  Iff.rfl   -- from scratch: true by the very definition of insert
+
+-- Lean's library has the same fact ready-made:
+theorem mem_insert_iff' (x a : α) (s : Set α) :
+    x ∈ insert a s ↔ x = a ∨ x ∈ s :=
   Set.mem_insert_iff
 
 -- {a} : Set α  (= fun x => x = a) -- the set containing exactly a
 theorem mem_singleton_iff (x a : α) :
+    x ∈ ({a} : Set α) ↔ x = a :=
+  Iff.rfl   -- from scratch: true by the very definition of {a}
+
+-- Lean's library has the same fact ready-made:
+theorem mem_singleton_iff' (x a : α) :
     x ∈ ({a} : Set α) ↔ x = a :=
   Set.mem_singleton_iff
 
@@ -172,23 +193,49 @@ Because sets are membership predicates, every set operation corresponds to a
 propositional connective — some *construct* a set from scratch (the first
 four rows, already met above), the rest *combine* sets that already exist.
 
-| Set operation | Logical meaning | Notation |
+Two columns below trace that correspondence to different depths. *Logical
+meaning* unfolds only the operator named on the left, exactly one level, by
+its own immediate definition — which may still mention `∈` (membership
+itself is not yet unfolded) or another named set operator. *Fully unfolded*
+keeps substituting, including what `∈` itself means for a `Set` — namely
+`x ∈ s` **is** `s x`, applying the membership predicate — until no set
+notation is left at all: only `∧`, `∨`, `¬`, `→`, `↔`, `∀`, and bare
+predicate applications like `s x` remain.
+
+Because of that, the two columns agree only for `∅`, `Set.univ`, and `{a}`
+— the three rows whose own definition never mentions `∈` or another
+operator in the first place. Every other row needs at least one more step:
+`s ∩ t`'s own definition already reaches `x ∈ s ∧ x ∈ t`, but reaching
+`s x ∧ t x` means additionally unfolding what `∈` means.
+
+| Set operation | Logical meaning | Fully unfolded |
 |--------------|----------------|---------|
-| `∅` (empty set) | `False` | `∅` |
-| `Set.univ` (universal set) | `True` | `Set.univ` |
-| `insert a s` (insert) | `x = a ∨ s x` | `insert` |
-| `{a}` (singleton) | `x = a` | `{a}` |
-| `s ∩ t` (intersection) | `s x ∧ t x` | `∩` |
-| `s ∪ t` (union) | `s x ∨ t x` | `∪` |
-| `sᶜ` (complement) | `¬ s x` | `ᶜ` |
-| `s \ t` (difference) | `s x ∧ ¬ t x` | `\` |
-| `s ⊆ t` (subset) | `∀ x, s x → t x` | `⊆` |
-| `s ⊇ t` (superset) | `∀ x, t x → s x`, i.e. `t ⊆ s` | `⊇` |
-| `s ⊂ t` (strict subset) | `(∀ x, s x → t x) ∧ s ≠ t` | `⊂` |
-| `s ⊃ t` (strict superset) | `(∀ x, t x → s x) ∧ s ≠ t` | `⊃` |
-| `s = t` (equality) | `∀ x, s x ↔ t x` | `=` |
-| `s ×ˢ t` (product) | `fun (a, b) => s a ∧ t b` | `×ˢ` |
-| `𝒫 s` (powerset) | `fun x => x ⊆ s` | `𝒫` |
+| `∅` (empty set) | `False` | `False` |
+| `Set.univ` (universal set) | `True` | `True` |
+| `insert a s` (insert) | `x = a ∨ x ∈ s` | `x = a ∨ s x` |
+| `{a}` (singleton) | `x = a` | `x = a` |
+| `s ∩ t` (intersection) | `x ∈ s ∧ x ∈ t` | `s x ∧ t x` |
+| `s ∪ t` (union) | `x ∈ s ∨ x ∈ t` | `s x ∨ t x` |
+| `sᶜ` (complement) | `¬ (x ∈ s)` | `¬ s x` |
+| `s \ t` (difference) | `x ∈ s ∧ ¬ (x ∈ t)` | `s x ∧ ¬ t x` |
+| `s ⊆ t` (subset) | `∀ x, x ∈ s → x ∈ t` | `∀ x, s x → t x` |
+| `s ⊇ t` (superset) | `t ⊆ s` | `∀ x, t x → s x` |
+| `s ⊂ t` (strict subset) | `s ⊆ t ∧ ¬ (t ⊆ s)` | `(∀ x, s x → t x) ∧ ¬ (∀ x, t x → s x)` |
+| `s ⊃ t` (strict superset) | `t ⊂ s` | `(∀ x, t x → s x) ∧ ¬ (∀ x, s x → t x)` |
+| `s = t` (equality) | `∀ x, x ∈ s ↔ x ∈ t` | `∀ x, s x ↔ t x` |
+| `s ×ˢ t` (product) | `fun (a, b) => a ∈ s ∧ b ∈ t` | `fun (a, b) => s a ∧ t b` |
+| `𝒫 s` (powerset) | `fun x => x ⊆ s` | `fun x => ∀ a, x a → s a` |
+
+Two rows don't fit that otherwise-mechanical pattern. `s ⊇ t` and `s ⊃ t`
+name *another operator* (`⊆`, or `⊂` itself) rather than `∈` at their own
+one-level step, so getting to the fully unfolded form takes an extra
+substitution beyond just unfolding `∈` — `⊆` itself has to be unfolded too.
+And `s = t`'s row is the one entry where neither column is a definitional
+unfolding at all: `=` does not unfold into `∧`/`∨`/`¬` the way the others
+do (it is not even a propositional connective). `∀ x, x ∈ s ↔ x ∈ t` is
+`Set.ext_iff`, and what the detailed walkthrough below proves `=` is
+*equivalent to*, using two new principles — not a substitution any `rfl`
+can see through.
 
 Read `s ⊆ t` aloud: "for every `x`, if `x` belongs to `s` then `x` belongs to `t`."
 `s ∩ t = s ∪ t` would mean that for every `x`, `x ∈ s ∧ x ∈ t` iff
@@ -206,8 +253,20 @@ quantified over elements.** When you prove something about sets, you are doing
 propositional logic with `∀` threading through.
 @@@ -/
 
+/-! @@@
+Every library citation from here through *Properties of sets* is collected,
+each with the proposition it proves and a from-scratch term-mode proof
+alongside a tactic-mode proof, in
+[`E17_Sets_LibraryProofs.md`](E17_Sets_LibraryProofs.md).
+@@@ -/
+
 -- Intersection is ∧:
 theorem mem_inter_iff (x : α) (s t : Set α) :
+    x ∈ s ∩ t ↔ x ∈ s ∧ x ∈ t :=
+  Iff.rfl   -- from scratch: true by the very definition of ∩
+
+-- Lean's library has the same fact ready-made:
+theorem mem_inter_iff' (x : α) (s t : Set α) :
     x ∈ s ∩ t ↔ x ∈ s ∧ x ∈ t :=
   Set.mem_inter_iff x s t
 
@@ -220,6 +279,11 @@ theorem mem_inter_iff (x : α) (s t : Set α) :
 
 -- Union is ∨:
 theorem mem_union_iff (x : α) (s t : Set α) :
+    x ∈ s ∪ t ↔ x ∈ s ∨ x ∈ t :=
+  Iff.rfl   -- from scratch: true by the very definition of ∪
+
+-- Lean's library has the same fact ready-made:
+theorem mem_union_iff' (x : α) (s t : Set α) :
     x ∈ s ∪ t ↔ x ∈ s ∨ x ∈ t :=
   Set.mem_union x s t
 
@@ -247,6 +311,11 @@ theorem subset_def (s t : Set α) :
 -- Complement is ¬:
 theorem mem_compl_iff (x : α) (s : Set α) :
     x ∈ sᶜ ↔ ¬ x ∈ s :=
+  Iff.rfl   -- from scratch: true by the very definition of ᶜ
+
+-- Lean's library has the same fact ready-made:
+theorem mem_compl_iff' (x : α) (s : Set α) :
+    x ∈ sᶜ ↔ ¬ x ∈ s :=
   Set.mem_compl_iff s x
 
 /-! @@@
@@ -258,6 +327,11 @@ theorem mem_compl_iff (x : α) (s : Set α) :
 
 -- Difference is ∧ ¬:
 theorem mem_diff_iff (x : α) (s t : Set α) :
+    x ∈ s \ t ↔ x ∈ s ∧ ¬ x ∈ t :=
+  Iff.rfl   -- from scratch: true by the very definition of \
+
+-- Lean's library has the same fact ready-made:
+theorem mem_diff_iff' (x : α) (s t : Set α) :
     x ∈ s \ t ↔ x ∈ s ∧ ¬ x ∈ t :=
   Set.mem_sdiff x
 
@@ -279,18 +353,58 @@ predicate whose elements are pairs or sets, rather than elements of `α`.
 
 example (s t : Set α) : s ⊇ t ↔ t ⊆ s := Iff.rfl
 
+/-! @@@
+`⊂` is not definitional the way the five above are — `⊆` alone gives no `≠`
+— so proving it needs two new primitives. `funext : (∀ x, f x = g x) → f = g`
+is *function extensionality*: two functions (sets, recall, are functions)
+are equal exactly when they agree on every input — the only way to prove an
+equality between two sets without already having one. `propext : (P ↔ Q) →
+P = Q` is *propositional extensionality*: two propositions are equal exactly
+when they're equivalent. `funext` is a theorem — Lean proves it from the more
+primitive `Quot.sound`, via a quotient-type encoding of functions — but
+`propext` cannot be derived from anything more basic at all; it is itself
+one of the handful of core axioms Lean adds beyond its type theory (`#print
+axioms propext` shows it depends on no others, because it *is* one). And
+`h ▸ e`, for `h : a = b`, rewrites `a` to `b` in the type of `e` — the
+term-mode counterpart of the `rw` tactic.
+@@@ -/
+
+-- ⊂, unlike the five above, is not definitional: ⊆ gives no `≠`, so this
+-- needs real reasoning — both directions turn on antisymmetry of ⊆, proved
+-- inline by funext/propext: s ⊆ t and t ⊆ s together say s and t agree on
+-- every element, so they're the same membership predicate.
+example (s t : Set α) : s ⊂ t ↔ s ⊆ t ∧ s ≠ t :=
+  Iff.intro
+    (fun h => ⟨h.1, fun heq => h.2 (heq ▸ (fun _ hx => hx : s ⊆ s))⟩)
+    (fun ⟨hsub, hne⟩ => ⟨hsub, fun hts => hne (funext fun _ =>
+      propext (Iff.intro (fun hx => hsub hx) (fun hx => hts hx)))⟩)
+
+-- Lean's library has the same fact ready-made:
 example (s t : Set α) : s ⊂ t ↔ s ⊆ t ∧ s ≠ t :=
   Set.ssubset_iff_subset_ne
 
+example (s t : Set α) : s = t ↔ ∀ x, x ∈ s ↔ x ∈ t :=
+  Iff.intro (fun h _x => h ▸ Iff.rfl) (fun h => funext fun x => propext (h x))
+
+-- Lean's library has the same fact ready-made:
 example (s t : Set α) : s = t ↔ ∀ x, x ∈ s ↔ x ∈ t :=
   Set.ext_iff
 
 -- Product: pairs whose first component is in s and second is in t
 example (s : Set α) (t : Set β) (p : α × β) :
     p ∈ s ×ˢ t ↔ p.1 ∈ s ∧ p.2 ∈ t :=
+  Iff.rfl   -- from scratch: true by the very definition of ×ˢ
+
+-- Lean's library has the same fact ready-made:
+example (s : Set α) (t : Set β) (p : α × β) :
+    p ∈ s ×ˢ t ↔ p.1 ∈ s ∧ p.2 ∈ t :=
   Set.mem_prod
 
 -- Powerset: the set of all subsets of s — its elements are themselves sets
+example (s x : Set α) : x ∈ 𝒫 s ↔ x ⊆ s :=
+  Iff.rfl   -- from scratch: true by the very definition of 𝒫
+
+-- Lean's library has the same fact ready-made:
 example (s x : Set α) : x ∈ 𝒫 s ↔ x ⊆ s :=
   Set.mem_powerset_iff x s
 
@@ -301,11 +415,22 @@ These laws are propositions that hold for all sets.  The proofs are
 provided as term-mode proofs.
 @@@ -/
 
--- Commutativity:
+-- Commutativity: two sets are equal (funext) when their membership
+-- propositions are equal (propext) at every x — here, by swapping an ∧/∨.
 theorem inter_comm (s t : Set α) : s ∩ t = t ∩ s :=
+  funext fun _ => propext ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+
+-- Lean's library has the same fact ready-made:
+theorem inter_comm' (s t : Set α) : s ∩ t = t ∩ s :=
   Set.inter_comm s t
 
 theorem union_comm (s t : Set α) : s ∪ t = t ∪ s :=
+  funext fun _ => propext (Iff.intro
+    (fun h => match h with | Or.inl a => Or.inr a | Or.inr b => Or.inl b)
+    (fun h => match h with | Or.inl a => Or.inr a | Or.inr b => Or.inl b))
+
+-- Lean's library has the same fact ready-made:
+theorem union_comm' (s t : Set α) : s ∪ t = t ∪ s :=
   Set.union_comm s t
 
 /-! @@@
@@ -316,8 +441,20 @@ theorem union_comm (s t : Set α) : s ∪ t = t ∪ s :=
 
 #eval decide ((2 : Nat) ∈ (({1, 2, 3} ∩ {2, 3, 4}) : Set Nat) ↔ (2 : Nat) ∈ (({2, 3, 4} ∩ {1, 2, 3}) : Set Nat))   -- predict first
 
--- Distributivity:
+-- Distributivity: the ∧-over-∨ distributive law, pointwise.
 theorem inter_union_distrib (r s t : Set α) :
+    r ∩ (s ∪ t) = (r ∩ s) ∪ (r ∩ t) :=
+  funext fun _ => propext
+    (Iff.intro
+      (fun ⟨hr, hst⟩ => match hst with
+        | Or.inl hs => Or.inl ⟨hr, hs⟩
+        | Or.inr ht => Or.inr ⟨hr, ht⟩)
+      (fun h => match h with
+        | Or.inl ⟨hr, hs⟩ => ⟨hr, Or.inl hs⟩
+        | Or.inr ⟨hr, ht⟩ => ⟨hr, Or.inr ht⟩))
+
+-- Lean's library has the same fact ready-made:
+theorem inter_union_distrib' (r s t : Set α) :
     r ∩ (s ∪ t) = (r ∩ s) ∪ (r ∩ t) :=
   Set.inter_union_distrib_left r s t
 
@@ -328,8 +465,17 @@ theorem inter_union_distrib (r s t : Set α) :
 
 #eval decide ((2 : Nat) ∈ (({1, 2} ∩ ({2, 3} ∪ {4, 5})) : Set Nat) ↔ (2 : Nat) ∈ ((({1, 2} ∩ {2, 3}) ∪ ({1, 2} ∩ {4, 5})) : Set Nat))   -- predict first
 
--- De Morgan:
+-- De Morgan: ¬(P ∨ Q) ↔ ¬P ∧ ¬Q, pointwise.
 theorem compl_union (s t : Set α) : (s ∪ t)ᶜ = sᶜ ∩ tᶜ :=
+  funext fun _ => propext
+    (Iff.intro
+      (fun h => ⟨fun hs => h (Or.inl hs), fun ht => h (Or.inr ht)⟩)
+      (fun h hst => match hst with
+        | Or.inl hs => h.1 hs
+        | Or.inr ht => h.2 ht))
+
+-- Lean's library has the same fact ready-made:
+theorem compl_union' (s t : Set α) : (s ∪ t)ᶜ = sᶜ ∩ tᶜ :=
   Set.compl_union s t
 
 /-! @@@
@@ -340,8 +486,12 @@ theorem compl_union (s t : Set α) : (s ∪ t)ᶜ = sᶜ ∩ tᶜ :=
 
 #eval decide ((5 : Nat) ∈ ((({1, 2} ∪ {3, 4}) : Set Nat)ᶜ) ↔ (5 : Nat) ∈ ((({1, 2} : Set Nat)ᶜ ∩ ({3, 4} : Set Nat)ᶜ)))   -- predict first
 
--- Subset is transitive:
+-- Subset is transitive: unfold ⊆ to ∀x, x∈_→x∈_ and compose the two implications.
 theorem subset_trans {s t u : Set α} (h1 : s ⊆ t) (h2 : t ⊆ u) : s ⊆ u :=
+  fun _x hx => h2 (h1 hx)
+
+-- Lean's library has the same fact ready-made:
+theorem subset_trans' {s t u : Set α} (h1 : s ⊆ t) (h2 : t ⊆ u) : s ⊆ u :=
   Set.Subset.trans h1 h2
 
 /-! @@@
